@@ -82,12 +82,14 @@ class TunPump(
         if (datagram.destinationPort != DNS_PORT || !datagram.destinationAddress.contentEquals(dnsServer)) return
         onQuery()
         workers.execute {
-            val reply = forwarder.forward(datagram.payload) ?: return@execute
-            if (BuildConfig.DEBUG) {
-                val header = DnsMessages.header(reply)
-                Log.d(TAG, "${DnsMessages.questionName(datagram.payload)} -> rcode=${header?.rcode} answers=${header?.answerCount}")
+            val reply = forwarder.forward(datagram.payload)
+            val outcome = DnsMessages.classify(reply)
+            val name = DnsMessages.questionName(datagram.payload)
+            if (name != null) {
+                QueryLog.add(QueryRecord(System.currentTimeMillis(), name, DnsMessages.questionType(datagram.payload), outcome))
             }
-            write(Ipv4Udp.reply(datagram, reply, ipId.getAndIncrement()))
+            if (BuildConfig.DEBUG) Log.d(TAG, "$name -> $outcome")
+            if (reply != null) write(Ipv4Udp.reply(datagram, reply, ipId.getAndIncrement()))
         }
     }
 

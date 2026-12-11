@@ -33,7 +33,17 @@ nothing else. Video streams, downloads and app traffic never pass through it.
 | `engine/DeviceIdentity` | Hostname and LAN IP that ctrld reports to the Control D dashboard. Tracks only non-VPN networks. |
 | `vpn/VpnStatusStore` | In-process `StateFlow` the UI observes (Disconnected / Connecting / Connected / Failed), a query counter and the deactivation-PIN prompt. |
 | `settings/SettingsRepository` | DataStore with the Resolver ID, client name, protocol and whether the user wants the VPN on. Kept on the device only (backups are off). |
-| `ui/AppRoot`, `ui/MainViewModel` | Shows the status screen while connected and the setup form otherwise. Handles the VPN-consent and notification prompts. |
+| `vpn/QueryLog` | The last 300 lookups (time, domain, type, outcome) plus lookup/blocked counters. Memory only, cleared on every connect, never written to disk. |
+| `ui/AppRoot`, `ui/MainViewModel` | Shows the status screen while connected and the setup form otherwise. Handles the VPN-consent and notification prompts, and navigates to Preferences. |
+| `prefs/*` | Preferences (DoH3 or DoH; switching while connected reconnects), Recent DNS activity, and the engine log viewer, which reads the tail of ctrld's own log and strips its colour codes. |
+
+## How "Blocked" is worked out
+
+`DnsMessages.classify` looks at each answer ctrld returns. Control D answers blocked domains with
+`0.0.0.0` / `::` by default, or with REFUSED if that block mode is picked in the dashboard, so both
+count as **Blocked**. NXDOMAIN is shown separately as "No such domain" because it also happens for domains
+that don't exist. Custom block modes (a custom IP or a block page) show as Allowed, because they can't be
+told apart from a real answer.
 
 ## Disconnecting and the deactivation PIN
 
@@ -49,7 +59,7 @@ the service stays up, and the UI shows the PIN dialog. The PIN goes straight to 
   resolver lookup, bootstrap IPs, client reporting and failover, and it matches the official apps.
 - **ctrld listens on loopback only.** See [`ctrld-mobile/patches`](../ctrld-mobile/patches).
 
-## Known limits (as of chapter 05)
+## Known limits (as of chapter 06)
 
 - DNS over TCP isn't forwarded. Android's resolver uses UDP and retries over TCP only for truncated
   answers, which ctrld rarely produces.

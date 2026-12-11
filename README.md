@@ -49,7 +49,7 @@ that is merged into `master` through a pull request, so the history reads like a
 | 03 | `ctrld` engine (gomobile build) | ✅ |
 | 04 | VPN service (DNS-only tunnel) | ✅ |
 | 05 | Connect flow and saved settings | ✅ |
-| 06 | Preferences: protocol, logs | ⏳ |
+| 06 | Preferences: protocol, activity, logs | ✅ |
 | 07 | Auto-start on boot and reconnect | ⏳ |
 | 08 | Pair from your phone with a QR code | ⏳ |
 | 09 | CI releases and AI-agent docs | ⏳ |

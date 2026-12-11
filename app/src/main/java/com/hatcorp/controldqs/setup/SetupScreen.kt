@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +79,7 @@ fun SetupScreen(
     clientField: TextFieldState,
     onConfigure: () -> Unit,
     onCancel: (() -> Unit)?,
+    onOpenPreferences: () -> Unit,
 ) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     val resolverFocus = remember { FocusRequester() }
@@ -156,14 +158,23 @@ fun SetupScreen(
             }
         }
 
-        RoundIconButton(
-            icon = Icons.Outlined.Info,
-            contentDescription = stringResource(R.string.action_about),
-            onClick = { showAbout = true },
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 40.dp, bottom = 28.dp),
-        )
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            RoundIconButton(
+                icon = Icons.Filled.Settings,
+                contentDescription = stringResource(R.string.prefs_title),
+                onClick = onOpenPreferences,
+            )
+            RoundIconButton(
+                icon = Icons.Outlined.Info,
+                contentDescription = stringResource(R.string.action_about),
+                onClick = { showAbout = true },
+            )
+        }
     }
 
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })
@@ -279,6 +290,7 @@ private fun SetupScreenPreview() {
             clientField = TextFieldState("TREX-ULTIMATE"),
             onConfigure = {},
             onCancel = {},
+            onOpenPreferences = {},
         )
     }
 }

@@ -91,6 +91,7 @@ class DnsVpnService : VpnService() {
         stopping.set(false)
         engineExit.set(null)
         VpnStatusStore.queryCount.set(0)
+        QueryLog.clear()
         VpnStatusStore.dismissPinPrompt()
         VpnStatusStore.set(VpnStatus.Connecting(config.resolverId))
 

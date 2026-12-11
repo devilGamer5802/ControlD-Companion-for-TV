@@ -12,6 +12,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hatcorp.controldqs.engine.CtrldEngine
+import com.hatcorp.controldqs.engine.UpstreamProtocol
+import com.hatcorp.controldqs.prefs.EngineLogReader
 import com.hatcorp.controldqs.settings.AppSettings
 import com.hatcorp.controldqs.settings.SettingsRepository
 import com.hatcorp.controldqs.setup.ResolverInput
@@ -19,6 +21,7 @@ import com.hatcorp.controldqs.vpn.DnsVpnService
 import com.hatcorp.controldqs.vpn.PinPrompt
 import com.hatcorp.controldqs.vpn.VpnStatus
 import com.hatcorp.controldqs.vpn.VpnStatusStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +31,8 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 data class UiState(
     val resolverError: ResolverError? = null,
@@ -132,6 +137,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onPinDismiss() {
         pinField.clearText()
         VpnStatusStore.dismissPinPrompt()
+    }
+
+    /** Saves the protocol and, if the VPN is up, reconnects with it. */
+    fun onProtocolChange(protocol: UpstreamProtocol) {
+        viewModelScope.launch {
+            settings.setProtocol(protocol)
+            val status = vpnStatus.value
+            if (status is VpnStatus.Connected || status is VpnStatus.Connecting) {
+                settings.current().toEngineConfig()?.let(::startVpn)
+            }
+        }
+    }
+
+    private val _engineLog = MutableStateFlow<List<String>?>(null)
+    val engineLog: StateFlow<List<String>?> = _engineLog.asStateFlow()
+
+    fun loadEngineLog() {
+        viewModelScope.launch {
+            _engineLog.value = withContext(Dispatchers.IO) {
+                EngineLogReader.tail(File(getApplication<Application>().noBackupFilesDir, "ctrld/${CtrldEngine.LOG_FILE}"))
+            }
+        }
     }
 
     fun onEditSettings() = _state.update { it.copy(editing = true) }
