@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hatcorp.controldqs.pairing.PairingScreen
+import com.hatcorp.controldqs.pairing.PairingUi
 import com.hatcorp.controldqs.prefs.ActivityScreen
 import com.hatcorp.controldqs.prefs.EngineLogScreen
 import com.hatcorp.controldqs.prefs.PreferencesScreen
@@ -26,9 +28,10 @@ import com.hatcorp.controldqs.setup.SetupScreen
 import com.hatcorp.controldqs.status.PinDialog
 import com.hatcorp.controldqs.status.StatusScreen
 import com.hatcorp.controldqs.vpn.QueryLog
+import kotlinx.coroutines.delay
 import com.hatcorp.controldqs.vpn.VpnStatus
 
-private enum class Screen { Main, Preferences, Activity, EngineLog }
+private enum class Screen { Main, Preferences, Activity, EngineLog, Pairing }
 
 /**
  * Top of the UI. Shows the status screen while the VPN is up (or coming up) and the setup form
@@ -69,8 +72,12 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
     var screen by rememberSaveable { mutableStateOf(Screen.Main) }
     var prefsFocus by rememberSaveable { mutableStateOf(PrefsRow.Protocol) }
     BackHandler(enabled = screen != Screen.Main) {
-        if (screen == Screen.Preferences) prefsFocus = PrefsRow.Protocol
-        screen = if (screen == Screen.Preferences) Screen.Main else Screen.Preferences
+        when (screen) {
+            Screen.Pairing -> viewModel.stopPairing()
+            Screen.Preferences -> prefsFocus = PrefsRow.Protocol
+            else -> Unit
+        }
+        screen = if (screen == Screen.Activity || screen == Screen.EngineLog) Screen.Preferences else Screen.Main
     }
 
     val vpnActive = vpnStatus is VpnStatus.Connected || vpnStatus is VpnStatus.Connecting
@@ -118,6 +125,28 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
             )
             return
         }
+        Screen.Pairing -> {
+            val pairing by viewModel.pairing.collectAsStateWithLifecycle()
+            // Once the phone has sent the details, show "Received" for a moment, then the filled-in form.
+            LaunchedEffect(pairing) {
+                if (pairing == PairingUi.Received) {
+                    delay(1_500)
+                    viewModel.stopPairing()
+                    screen = Screen.Main
+                }
+            }
+            pairing?.let { state ->
+                PairingScreen(
+                    state = state,
+                    onRetry = viewModel::startPairing,
+                    onBack = {
+                        viewModel.stopPairing()
+                        screen = Screen.Main
+                    },
+                )
+            }
+            return
+        }
         Screen.Main -> Unit
     }
 
@@ -138,6 +167,10 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
             onConfigure = viewModel::onConfigure,
             onCancel = if (vpnActive) viewModel::onCancelEdit else null,
             onOpenPreferences = { screen = Screen.Preferences },
+            onUsePhone = {
+                viewModel.startPairing()
+                screen = Screen.Pairing
+            },
         )
     }
 
