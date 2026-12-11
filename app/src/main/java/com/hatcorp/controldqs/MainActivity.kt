@@ -3,7 +3,7 @@ package com.hatcorp.controldqs
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import com.hatcorp.controldqs.setup.SetupRoute
+import com.hatcorp.controldqs.ui.AppRoot
 import com.hatcorp.controldqs.ui.theme.ControlDQSTheme
 
 class MainActivity : ComponentActivity() {
@@ -11,7 +11,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             ControlDQSTheme {
-                SetupRoute()
+                AppRoot()
             }
         }
     }

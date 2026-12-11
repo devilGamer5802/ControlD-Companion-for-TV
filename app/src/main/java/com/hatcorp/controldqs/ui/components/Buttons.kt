@@ -61,7 +61,7 @@ fun PrimaryButton(
         scale = ButtonDefaults.scale(focusedScale = 1.04f),
     ) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(text = text, style = MaterialTheme.typography.titleLarge)
+            Text(text = text, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -99,7 +99,7 @@ fun SecondaryButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
-            Text(text = text, style = MaterialTheme.typography.titleMedium)
+            Text(text = text, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
         }
     }
 }

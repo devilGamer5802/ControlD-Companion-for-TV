@@ -19,12 +19,15 @@ import com.hatcorp.controldqs.R
 import com.hatcorp.controldqs.engine.CtrldEngine
 import com.hatcorp.controldqs.engine.DeviceIdentity
 import com.hatcorp.controldqs.engine.UpstreamProtocol
+import com.hatcorp.controldqs.settings.SettingsRepository
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * A DNS-only VPN.
@@ -33,14 +36,22 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 2. Creates a VPN interface whose only route is a virtual DNS server (x.x.x.2), and makes it
  *    the DNS server for every app. This app is excluded, so ctrld's own DoH/DoH3 traffic goes
  *    out normally.
- * 3. [TunPump] passes each DNS packet to ctrld and writes the encrypted-upstream answer back.
+ * 3. [TunPump] passes each DNS packet to ctrld and writes the answer back.
  *
  * All other traffic (video streams, app downloads...) never enters the VPN.
+ *
+ * Settings come from the connect intent, or from [SettingsRepository] when Android starts the
+ * service by itself (always-on VPN, or a restart after the process was killed).
  */
 class DnsVpnService : VpnService() {
 
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "vpn-control") }
     private val stopping = AtomicBoolean(false)
+
+    /** Set from ctrld's own thread the moment it exits, so a pending readiness wait stops early. */
+    private val engineExit = AtomicReference<String?>(null)
+
+    private val settings by lazy { SettingsRepository(this) }
 
     private var engine: CtrldEngine? = null
     private var identity: DeviceIdentity? = null
@@ -50,32 +61,37 @@ class DnsVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
-            worker.execute { teardown(finalStatus = VpnStatus.Disconnected) }
+            val pin = intent.getLongExtra(EXTRA_PIN, 0L)
+            worker.execute { disconnect(pin) }
             return START_NOT_STICKY
         }
 
-        val config = intent?.toConfig()
-        if (config == null) {
-            // Started by the system (e.g. always-on VPN) without settings. Saved settings arrive in chapter 05.
-            Log.w(TAG, "No resolver configured; stopping")
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
+        // Either an explicit connect from the UI, or Android (re)starting us: use the saved settings.
         startInForeground(getString(R.string.vpn_notification_connecting))
-        worker.execute { connect(config) }
-        return START_REDELIVER_INTENT
+        val explicit = intent?.toConfig()
+        worker.execute {
+            val config = explicit ?: runBlocking { settings.current().toEngineConfig() }
+            if (config == null) {
+                Log.w(TAG, "Started without a saved Resolver ID; nothing to do")
+                teardown(VpnStatus.Disconnected)
+            } else {
+                connect(config)
+            }
+        }
+        return START_STICKY
     }
 
     private fun connect(config: CtrldEngine.Config) {
         if (config == activeConfig && pump != null) {
             // Already connected with these settings; just restore the "connected" notification text.
-            updateNotification(getString(R.string.vpn_notification_connected, protocolLabel(config.protocol), config.resolverId))
+            updateNotification(connectedText(config))
             return
         }
         teardown(finalStatus = null)
         stopping.set(false)
+        engineExit.set(null)
         VpnStatusStore.queryCount.set(0)
+        VpnStatusStore.dismissPinPrompt()
         VpnStatusStore.set(VpnStatus.Connecting(config.resolverId))
 
         val hostname = config.clientName ?: deviceName()
@@ -84,7 +100,9 @@ class DnsVpnService : VpnService() {
             homeDir = File(noBackupFilesDir, "ctrld"),
             identity = newIdentity,
             onExit = { reason ->
-                if (!stopping.get()) {
+                engineExit.set(reason.ifBlank { "unknown" })
+                // If ctrld dies after we were up, tear down; during start-up connect() handles it.
+                if (!stopping.get() && pump != null) {
                     worker.execute { teardown(VpnStatus.Failed(FailureReason.EngineStopped, reason)) }
                 }
             },
@@ -92,9 +110,18 @@ class DnsVpnService : VpnService() {
 
         newEngine.start(config)
         val forwarder = DnsForwarder(InetSocketAddress(CtrldEngine.LISTEN_HOST, CtrldEngine.LISTEN_PORT))
-        if (!forwarder.awaitReady(READY_TIMEOUT_MS) { stopping.get() }) {
-            Log.w(TAG, "ctrld did not answer within ${READY_TIMEOUT_MS}ms")
-            teardown(VpnStatus.Failed(FailureReason.ResolverUnreachable))
+        val ready = forwarder.awaitReady(READY_TIMEOUT_MS) { stopping.get() || engineExit.get() != null }
+        if (!ready) {
+            val exit = engineExit.get()
+            Log.w(TAG, "ctrld not ready (exit=$exit)")
+            teardown(
+                when {
+                    stopping.get() -> VpnStatus.Disconnected
+                    // ctrld only exits during start-up when Control D rejected the Resolver ID.
+                    exit != null -> VpnStatus.Failed(FailureReason.ResolverRejected, exit)
+                    else -> VpnStatus.Failed(FailureReason.ResolverUnreachable)
+                },
+            )
             return
         }
 
@@ -115,7 +142,7 @@ class DnsVpnService : VpnService() {
             null
         }
         if (newTun == null) {
-            // null means the user hasn't granted VPN permission (or revoked it).
+            // null means the VPN permission was never granted or has been revoked.
             teardown(VpnStatus.Failed(FailureReason.TunFailed))
             return
         }
@@ -130,8 +157,29 @@ class DnsVpnService : VpnService() {
 
         activeConfig = config
         VpnStatusStore.set(VpnStatus.Connected(config.resolverId, config.clientName, config.protocol, System.currentTimeMillis()))
-        updateNotification(getString(R.string.vpn_notification_connected, protocolLabel(config.protocol), config.resolverId))
+        updateNotification(connectedText(config))
         Log.i(TAG, "DNS VPN up: ${addresses.dnsServer} -> ctrld (${config.protocol.ctrldValue})")
+    }
+
+    /**
+     * User-requested disconnect. If the Control D device has a deactivation PIN, ctrld refuses to
+     * stop without it; we stay connected and ask the UI for the PIN.
+     */
+    private fun disconnect(pin: Long) {
+        val current = engine
+        if (current != null && current.isRunning) {
+            when (current.stop(pin)) {
+                CtrldEngine.StopResult.PinRequired -> {
+                    Log.i(TAG, "Deactivation PIN required")
+                    VpnStatusStore.requestPin(wrongPin = pin != 0L)
+                    return
+                }
+                CtrldEngine.StopResult.Stopped, CtrldEngine.StopResult.NotRunning -> Unit
+            }
+        }
+        VpnStatusStore.dismissPinPrompt()
+        runBlocking { settings.setWantsConnected(false) }
+        teardown(VpnStatus.Disconnected)
     }
 
     /** Stops everything. A null [finalStatus] means "about to reconnect", so the service keeps running. */
@@ -156,7 +204,10 @@ class DnsVpnService : VpnService() {
 
     override fun onRevoke() {
         // Another VPN took over, or the user turned us off in system settings.
-        worker.execute { teardown(VpnStatus.Failed(FailureReason.PermissionRevoked)) }
+        worker.execute {
+            runBlocking { settings.setWantsConnected(false) }
+            teardown(VpnStatus.Failed(FailureReason.PermissionRevoked))
+        }
     }
 
     override fun onDestroy() {
@@ -183,6 +234,9 @@ class DnsVpnService : VpnService() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(text))
     }
 
+    private fun connectedText(config: CtrldEngine.Config) =
+        getString(R.string.vpn_notification_connected, protocolLabel(config.protocol), config.resolverId)
+
     private fun buildNotification(text: String): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
@@ -191,7 +245,7 @@ class DnsVpnService : VpnService() {
             )
         }
         val disconnect = PendingIntent.getService(
-            this, 1, Intent(this, DnsVpnService::class.java).setAction(ACTION_DISCONNECT),
+            this, 1, disconnectIntent(this),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -242,6 +296,7 @@ class DnsVpnService : VpnService() {
         private const val EXTRA_RESOLVER = "resolver_id"
         private const val EXTRA_CLIENT = "client_name"
         private const val EXTRA_PROTOCOL = "protocol"
+        private const val EXTRA_PIN = "pin"
 
         fun connectIntent(context: Context, config: CtrldEngine.Config): Intent =
             Intent(context, DnsVpnService::class.java)
@@ -250,8 +305,12 @@ class DnsVpnService : VpnService() {
                 .putExtra(EXTRA_CLIENT, config.clientName)
                 .putExtra(EXTRA_PROTOCOL, config.protocol.name)
 
-        fun disconnectIntent(context: Context): Intent =
-            Intent(context, DnsVpnService::class.java).setAction(ACTION_DISCONNECT)
+        /** Connect using whatever settings are saved (used after reboot / by always-on VPN). */
+        fun connectSavedIntent(context: Context): Intent =
+            Intent(context, DnsVpnService::class.java).setAction(ACTION_CONNECT)
+
+        fun disconnectIntent(context: Context, pin: Long = 0L): Intent =
+            Intent(context, DnsVpnService::class.java).setAction(ACTION_DISCONNECT).putExtra(EXTRA_PIN, pin)
 
         private fun Intent.toConfig(): CtrldEngine.Config? {
             if (action != ACTION_CONNECT) return null

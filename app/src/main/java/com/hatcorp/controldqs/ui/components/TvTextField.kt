@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -70,6 +71,8 @@ fun TvTextField(
     keyboardType: KeyboardType = KeyboardType.Ascii,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     inputTransformation: InputTransformation? = null,
+    /** Masks the text (for PINs). */
+    secure: Boolean = false,
     focusRequester: FocusRequester = remember { FocusRequester() },
     onImeAction: () -> Unit = {},
 ) {
@@ -83,6 +86,30 @@ fun TvTextField(
     LaunchedEffect(editing) {
         if (editing) fieldFocus.requestFocus()
     }
+
+    val keyboardOptions = KeyboardOptions(
+        capitalization = capitalization,
+        autoCorrectEnabled = false,
+        keyboardType = keyboardType,
+        imeAction = imeAction,
+    )
+    val keyboardAction = KeyboardActionHandler {
+        fieldHadFocus = false
+        editing = false
+        cardFocus.requestFocus()
+        onImeAction()
+    }
+    val fieldModifier = Modifier
+        .fillMaxWidth()
+        .focusRequester(fieldFocus)
+        .onFocusChanged {
+            if (it.isFocused) {
+                fieldHadFocus = true
+            } else if (fieldHadFocus) {
+                fieldHadFocus = false
+                editing = false
+            }
+        }
 
     val borderColor = when {
         isError -> ErrorRed
@@ -130,39 +157,30 @@ fun TvTextField(
                     modifier = Modifier.size(24.dp),
                 )
                 Box(modifier = Modifier.weight(1f)) {
-                    if (editing) {
+                    if (editing && secure) {
+                        BasicSecureTextField(
+                            state = state,
+                            inputTransformation = inputTransformation,
+                            textStyle = MaterialTheme.typography.titleLarge.copy(color = Color.White),
+                            cursorBrush = SolidColor(Violet300),
+                            keyboardOptions = keyboardOptions,
+                            onKeyboardAction = keyboardAction,
+                            modifier = fieldModifier,
+                        )
+                    } else if (editing) {
                         BasicTextField(
                             state = state,
                             inputTransformation = inputTransformation,
                             lineLimits = TextFieldLineLimits.SingleLine,
                             textStyle = MaterialTheme.typography.titleLarge.copy(color = Color.White),
                             cursorBrush = SolidColor(Violet300),
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = capitalization,
-                                autoCorrectEnabled = false,
-                                keyboardType = keyboardType,
-                                imeAction = imeAction,
-                            ),
-                            onKeyboardAction = KeyboardActionHandler {
-                                fieldHadFocus = false
-                                editing = false
-                                cardFocus.requestFocus()
-                                onImeAction()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(fieldFocus)
-                                .onFocusChanged {
-                                    if (it.isFocused) {
-                                        fieldHadFocus = true
-                                    } else if (fieldHadFocus) {
-                                        fieldHadFocus = false
-                                        editing = false
-                                    }
-                                },
+                            keyboardOptions = keyboardOptions,
+                            onKeyboardAction = keyboardAction,
+                            modifier = fieldModifier,
                         )
                     } else {
-                        val value = state.text.toString()
+                        val raw = state.text.toString()
+                        val value = if (secure) "•".repeat(raw.length) else raw
                         Text(
                             text = value.ifEmpty { placeholder },
                             style = MaterialTheme.typography.titleLarge,
