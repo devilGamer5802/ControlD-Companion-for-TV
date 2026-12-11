@@ -18,8 +18,10 @@ data class AppSettings(
     val resolverId: String? = null,
     val clientName: String? = null,
     val protocol: UpstreamProtocol = UpstreamProtocol.DOH3,
-    /** True while the user wants the VPN on; used to reconnect after a reboot (chapter 07). */
+    /** True while the user wants the VPN on; used to reconnect after a reboot or an app update. */
     val wantsConnected: Boolean = false,
+    /** Reconnect automatically when the TV starts up (if the VPN was on). */
+    val startOnBoot: Boolean = true,
 ) {
     /** The ctrld settings, or null if no Resolver ID has been saved yet. */
     fun toEngineConfig(): CtrldEngine.Config? =
@@ -40,6 +42,7 @@ class SettingsRepository(context: Context) {
                 ?.let { runCatching { UpstreamProtocol.valueOf(it) }.getOrNull() }
                 ?: UpstreamProtocol.DOH3,
             wantsConnected = prefs[WANTS_CONNECTED] ?: false,
+            startOnBoot = prefs[START_ON_BOOT] ?: true,
         )
     }
 
@@ -62,10 +65,15 @@ class SettingsRepository(context: Context) {
         store.edit { it[WANTS_CONNECTED] = value }
     }
 
+    suspend fun setStartOnBoot(value: Boolean) {
+        store.edit { it[START_ON_BOOT] = value }
+    }
+
     private companion object {
         val RESOLVER_ID = stringPreferencesKey("resolver_id")
         val CLIENT_NAME = stringPreferencesKey("client_name")
         val PROTOCOL = stringPreferencesKey("protocol")
         val WANTS_CONNECTED = booleanPreferencesKey("wants_connected")
+        val START_ON_BOOT = booleanPreferencesKey("start_on_boot")
     }
 }

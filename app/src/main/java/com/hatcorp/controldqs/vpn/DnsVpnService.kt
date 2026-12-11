@@ -26,6 +26,8 @@ import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -41,11 +43,15 @@ import java.util.concurrent.atomic.AtomicReference
  * All other traffic (video streams, app downloads...) never enters the VPN.
  *
  * Settings come from the connect intent, or from [SettingsRepository] when Android starts the
- * service by itself (always-on VPN, or a restart after the process was killed).
+ * service by itself (always-on VPN, a restart after the process was killed) or [AutoStartReceiver]
+ * does after a reboot or an app update.
+ *
+ * When the TV's network changes, [NetworkWatcher] triggers [restartEngine]: ctrld restarts while the
+ * VPN interface stays up, so apps' DNS waits for a moment instead of leaking to the plain network.
  */
 class DnsVpnService : VpnService() {
 
-    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "vpn-control") }
+    private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vpn-control") }
     private val stopping = AtomicBoolean(false)
 
     /** Set from ctrld's own thread the moment it exits, so a pending readiness wait stops early. */
@@ -53,11 +59,14 @@ class DnsVpnService : VpnService() {
 
     private val settings by lazy { SettingsRepository(this) }
 
-    private var engine: CtrldEngine? = null
+    @Volatile private var engine: CtrldEngine? = null
     private var identity: DeviceIdentity? = null
     private var tun: ParcelFileDescriptor? = null
     private var pump: TunPump? = null
     private var activeConfig: CtrldEngine.Config? = null
+    private var networkWatcher: NetworkWatcher? = null
+    private var retry: ScheduledFuture<*>? = null
+    private var retryDelayMs = FIRST_RETRY_MS
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
@@ -75,19 +84,26 @@ class DnsVpnService : VpnService() {
                 Log.w(TAG, "Started without a saved Resolver ID; nothing to do")
                 teardown(VpnStatus.Disconnected)
             } else {
-                connect(config)
+                // Without explicit settings nobody is watching: it's a reboot, an app update or Android
+                // restarting us, and the network may still be coming up. Keep trying instead of failing.
+                connect(config, keepTrying = explicit == null)
             }
         }
         return START_STICKY
     }
 
-    private fun connect(config: CtrldEngine.Config) {
+    /**
+     * Starts ctrld and the VPN interface. With [keepTrying], a Control D that can't be reached yet
+     * (the TV's network is still starting) is retried with growing gaps instead of reported as failed.
+     */
+    private fun connect(config: CtrldEngine.Config, keepTrying: Boolean = false) {
         if (config == activeConfig && pump != null) {
             // Already connected with these settings; just restore the "connected" notification text.
             updateNotification(connectedText(config))
             return
         }
         teardown(finalStatus = null)
+        if (!keepTrying) retryDelayMs = FIRST_RETRY_MS
         stopping.set(false)
         engineExit.set(null)
         VpnStatusStore.queryCount.set(0)
@@ -97,24 +113,23 @@ class DnsVpnService : VpnService() {
 
         val hostname = config.clientName ?: deviceName()
         val newIdentity = DeviceIdentity(this, hostname).also { identity = it }
-        val newEngine = CtrldEngine(
-            homeDir = File(noBackupFilesDir, "ctrld"),
-            identity = newIdentity,
-            onExit = { reason ->
-                engineExit.set(reason.ifBlank { "unknown" })
-                // If ctrld dies after we were up, tear down; during start-up connect() handles it.
-                if (!stopping.get() && pump != null) {
-                    worker.execute { teardown(VpnStatus.Failed(FailureReason.EngineStopped, reason)) }
-                }
-            },
-        ).also { engine = it }
+        val newEngine = newEngine(newIdentity).also { engine = it }
 
         newEngine.start(config)
-        val forwarder = DnsForwarder(InetSocketAddress(CtrldEngine.LISTEN_HOST, CtrldEngine.LISTEN_PORT))
+        val forwarder = forwarder()
         val ready = forwarder.awaitReady(READY_TIMEOUT_MS) { stopping.get() || engineExit.get() != null }
         if (!ready) {
             val exit = engineExit.get()
             Log.w(TAG, "ctrld not ready (exit=$exit)")
+            if (keepTrying && exit == null && !stopping.get()) {
+                teardown(finalStatus = null) // stop this attempt; the service and status stay
+                VpnStatusStore.set(VpnStatus.Connecting(config.resolverId))
+                updateNotification(getString(R.string.vpn_notification_waiting))
+                Log.i(TAG, "Control D not reachable yet; retrying in ${retryDelayMs / 1000}s")
+                retry = worker.schedule({ connect(config, keepTrying = true) }, retryDelayMs, TimeUnit.MILLISECONDS)
+                retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)
+                return
+            }
             teardown(
                 when {
                     stopping.get() -> VpnStatus.Disconnected
@@ -157,10 +172,79 @@ class DnsVpnService : VpnService() {
         ).also { it.start() }
 
         activeConfig = config
+        retryDelayMs = FIRST_RETRY_MS
+        networkWatcher = NetworkWatcher(this) { network ->
+            Log.i(TAG, "network changed to $network; restarting ctrld")
+            worker.execute { restartEngine() }
+        }
         VpnStatusStore.set(VpnStatus.Connected(config.resolverId, config.clientName, config.protocol, System.currentTimeMillis()))
         updateNotification(connectedText(config))
         Log.i(TAG, "DNS VPN up: ${addresses.dnsServer} -> ctrld (${config.protocol.ctrldValue})")
     }
+
+    /**
+     * Restarts ctrld with the same settings while the VPN interface stays up (runs on [worker]).
+     * If Control D can't be reached yet (the network is still coming up) it tries again, waiting
+     * longer each time, until it works or the user disconnects.
+     */
+    private fun restartEngine() {
+        val config = activeConfig ?: return
+        val currentIdentity = identity ?: return
+        if (stopping.get()) return
+        retry?.cancel(false)
+        retry = null
+
+        VpnStatusStore.setReconnecting(true)
+        updateNotification(getString(R.string.vpn_notification_reconnecting))
+
+        val old = engine
+        engine = null // so the old engine's exit callback is ignored
+        old?.stopForRestart()
+        engineExit.set(null)
+        val fresh = newEngine(currentIdentity).also { engine = it }
+        fresh.start(config)
+
+        val ready = forwarder().awaitReady(READY_TIMEOUT_MS) { stopping.get() || engineExit.get() != null }
+        if (stopping.get() || engine !== fresh) return
+        val exit = engineExit.get()
+        when {
+            ready -> {
+                Log.i(TAG, "ctrld back up after network change")
+                retryDelayMs = FIRST_RETRY_MS
+                VpnStatusStore.setReconnecting(false)
+                updateNotification(connectedText(config))
+            }
+            exit != null -> teardown(VpnStatus.Failed(FailureReason.ResolverRejected, exit))
+            else -> {
+                Log.w(TAG, "Control D not reachable yet; retrying in ${retryDelayMs / 1000}s")
+                retry = worker.schedule({ restartEngine() }, retryDelayMs, TimeUnit.MILLISECONDS)
+                retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)
+            }
+        }
+    }
+
+    private fun newEngine(identity: DeviceIdentity): CtrldEngine {
+        lateinit var created: CtrldEngine
+        created = CtrldEngine(
+            homeDir = File(noBackupFilesDir, "ctrld"),
+            identity = identity,
+            onExit = { reason ->
+                // Ignore engines we've already replaced or are stopping on purpose.
+                if (engine === created) {
+                    engineExit.set(reason.ifBlank { "unknown" })
+                    // If ctrld dies after we were up, tear down; during start-up connect() handles it.
+                    if (!stopping.get() && pump != null && !isReconnecting()) {
+                        worker.execute { teardown(VpnStatus.Failed(FailureReason.EngineStopped, reason)) }
+                    }
+                }
+            },
+        )
+        return created
+    }
+
+    private fun isReconnecting() = (VpnStatusStore.status.value as? VpnStatus.Connected)?.reconnecting == true
+
+    private fun forwarder() = DnsForwarder(InetSocketAddress(CtrldEngine.LISTEN_HOST, CtrldEngine.LISTEN_PORT))
 
     /**
      * User-requested disconnect. If the Control D device has a deactivation PIN, ctrld refuses to
@@ -186,6 +270,10 @@ class DnsVpnService : VpnService() {
     /** Stops everything. A null [finalStatus] means "about to reconnect", so the service keeps running. */
     private fun teardown(finalStatus: VpnStatus?) {
         stopping.set(true)
+        retry?.cancel(false)
+        retry = null
+        networkWatcher?.close()
+        networkWatcher = null
         pump?.stop()
         pump = null
         runCatching { tun?.close() }
@@ -291,6 +379,8 @@ class DnsVpnService : VpnService() {
         private const val CHANNEL_ID = "vpn_status"
         private const val NOTIFICATION_ID = 1
         private const val READY_TIMEOUT_MS = 30_000L
+        private const val FIRST_RETRY_MS = 5_000L
+        private const val MAX_RETRY_MS = 60_000L
 
         private const val ACTION_CONNECT = "com.hatcorp.controldqs.CONNECT"
         private const val ACTION_DISCONNECT = "com.hatcorp.controldqs.DISCONNECT"

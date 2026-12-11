@@ -150,6 +150,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun onStartOnBootChange(value: Boolean) {
+        viewModelScope.launch { settings.setStartOnBoot(value) }
+    }
+
     private val _engineLog = MutableStateFlow<List<String>?>(null)
     val engineLog: StateFlow<List<String>?> = _engineLog.asStateFlow()
 

@@ -33,6 +33,8 @@ nothing else. Video streams, downloads and app traffic never pass through it.
 | `engine/DeviceIdentity` | Hostname and LAN IP that ctrld reports to the Control D dashboard. Tracks only non-VPN networks. |
 | `vpn/VpnStatusStore` | In-process `StateFlow` the UI observes (Disconnected / Connecting / Connected / Failed), a query counter and the deactivation-PIN prompt. |
 | `settings/SettingsRepository` | DataStore with the Resolver ID, client name, protocol and whether the user wants the VPN on. Kept on the device only (backups are off). |
+| `vpn/AutoStart` | `AutoStartReceiver` reconnects after BOOT_COMPLETED (if "Start on boot" is on) and after MY_PACKAGE_REPLACED, but only if the VPN was on and its permission is still granted. Automatic connects keep retrying (5 s → 60 s) while the TV's network is still starting; a connect from the Configure button reports failure instead. |
+| `vpn/NetworkWatcher` | Watches the app's default network (the real Wi-Fi/Ethernet, since the app is outside its own VPN). When it switches, or comes back after a drop, the service restarts ctrld with the VPN interface still up, retrying every 5 s → 60 s until Control D answers. |
 | `vpn/QueryLog` | The last 300 lookups (time, domain, type, outcome) plus lookup/blocked counters. Memory only, cleared on every connect, never written to disk. |
 | `ui/AppRoot`, `ui/MainViewModel` | Shows the status screen while connected and the setup form otherwise. Handles the VPN-consent and notification prompts, and navigates to Preferences. |
 | `prefs/*` | Preferences (DoH3 or DoH; switching while connected reconnects), Recent DNS activity, and the engine log viewer, which reads the tail of ctrld's own log and strips its colour codes. |
@@ -59,11 +61,12 @@ the service stays up, and the UI shows the PIN dialog. The PIN goes straight to 
   resolver lookup, bootstrap IPs, client reporting and failover, and it matches the official apps.
 - **ctrld listens on loopback only.** See [`ctrld-mobile/patches`](../ctrld-mobile/patches).
 
-## Known limits (as of chapter 06)
+## Known limits (as of chapter 07)
 
 - DNS over TCP isn't forwarded. Android's resolver uses UDP and retries over TCP only for truncated
   answers, which ctrld rarely produces.
 - If the system "Private DNS" setting is on, Android may first try DNS-over-TLS (port 853) to the
   virtual DNS IP. That fails fast and it falls back to port 53.
-- No reconnect on boot or after a network change yet (chapter 07). When Android restarts the service by
-  itself (always-on VPN, process restart), it reconnects with the saved settings.
+- While ctrld restarts after a network change (a second or two, longer if the network is still coming up),
+  DNS lookups wait or fail rather than going out unencrypted.
+- Android TV's own "always-on VPN" setting isn't exposed on most TVs; "Start on boot" covers the same need.

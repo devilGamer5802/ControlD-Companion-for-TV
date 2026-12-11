@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -53,13 +55,15 @@ import com.hatcorp.controldqs.ui.theme.Violet300
  * (recent DNS activity and the engine log) and version info.
  */
 /** Rows that open something, so focus can return to the right one after Back. */
-enum class PrefsRow { Protocol, Activity, EngineLog }
+enum class PrefsRow { Protocol, StartOnBoot, Activity, EngineLog }
 
 @Composable
 fun PreferencesScreen(
     protocol: UpstreamProtocol,
     vpnConnected: Boolean,
     onProtocolChange: (UpstreamProtocol) -> Unit,
+    startOnBoot: Boolean,
+    onStartOnBootChange: (Boolean) -> Unit,
     onOpenActivity: () -> Unit,
     onOpenEngineLog: () -> Unit,
     onBack: () -> Unit,
@@ -75,7 +79,8 @@ fun PreferencesScreen(
                 modifier = Modifier
                     .widthIn(max = 820.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 48.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 48.dp, vertical = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 ScreenHeader(stringResource(R.string.prefs_title), onBack, Modifier.padding(bottom = 12.dp))
@@ -87,6 +92,18 @@ fun PreferencesScreen(
                 )
                 Text(
                     stringResource(if (vpnConnected) R.string.prefs_protocol_hint_connected else R.string.prefs_protocol_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Mist,
+                    modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+                )
+                PreferenceRow(
+                    title = stringResource(R.string.prefs_start_on_boot),
+                    value = stringResource(if (startOnBoot) R.string.value_on else R.string.value_off),
+                    onClick = { onStartOnBootChange(!startOnBoot) },
+                    modifier = Modifier.focusRequester(focus.getValue(PrefsRow.StartOnBoot)),
+                )
+                Text(
+                    stringResource(R.string.prefs_start_on_boot_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = Mist,
                     modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
@@ -186,6 +203,6 @@ private fun ProtocolDialog(
 @Composable
 private fun PreferencesPreview() {
     ControlDQSTheme {
-        PreferencesScreen(UpstreamProtocol.DOH3, true, {}, {}, {}, {})
+        PreferencesScreen(UpstreamProtocol.DOH3, true, {}, true, {}, {}, {}, {})
     }
 }
