@@ -80,13 +80,17 @@ fun SetupScreen(
     onConfigure: () -> Unit,
     onCancel: (() -> Unit)?,
     onOpenPreferences: () -> Unit,
+    onUsePhone: () -> Unit,
 ) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     val resolverFocus = remember { FocusRequester() }
     val clientFocus = remember { FocusRequester() }
     val configureFocus = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) { resolverFocus.requestFocus() }
+    // Fields just filled in from a phone: go straight to Configure.
+    LaunchedEffect(state.receivedFromPhone) {
+        if (state.receivedFromPhone) configureFocus.requestFocus() else resolverFocus.requestFocus()
+    }
 
     AppBackground {
         Row(
@@ -152,6 +156,20 @@ fun SetupScreen(
                                 height = 60.dp,
                             )
                         }
+                    }
+                    if (state.receivedFromPhone) {
+                        Text(
+                            stringResource(R.string.setup_received_from_phone),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SuccessGreen,
+                        )
+                    } else {
+                        SecondaryButton(
+                            text = stringResource(R.string.action_use_phone),
+                            onClick = onUsePhone,
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 52.dp,
+                        )
                     }
                     StatusBanner(vpnStatus = vpnStatus, permissionDenied = state.permissionDenied)
                 }
@@ -291,6 +309,7 @@ private fun SetupScreenPreview() {
             onConfigure = {},
             onCancel = {},
             onOpenPreferences = {},
+            onUsePhone = {},
         )
     }
 }

@@ -62,6 +62,33 @@
         <item quantity="other">%1$d</item>
     </plurals>
 
+    <!-- Set up from a phone (chapter 08) -->
+    <string name="action_use_phone">Use your phone instead</string>
+    <string name="setup_received_from_phone">Received from your phone. Check the details and select Configure.</string>
+    <string name="pairing_title">Set up from your phone</string>
+    <string name="pairing_step_wifi">Connect your phone to the same Wi-Fi as this TV.</string>
+    <string name="pairing_step_scan">Scan the code with your phone\'s camera.</string>
+    <string name="pairing_step_send">Paste your Resolver ID or DoH link and tap Send.</string>
+    <string name="pairing_or_open">No camera? Open this address on your phone:</string>
+    <string name="pairing_privacy">The page comes straight from this TV over your home network. The code works once and expires after 10 minutes.</string>
+    <string name="pairing_qr_description">QR code with the address of the setup page</string>
+    <string name="pairing_waiting">Waiting for your phone…</string>
+    <string name="pairing_received">Got it! Filling in the details…</string>
+    <string name="pairing_no_network">This TV isn\'t on Wi-Fi or Ethernet, so your phone can\'t reach it.</string>
+    <string name="pairing_expired">This code has expired.</string>
+    <string name="pairing_new_code">Show a new code</string>
+
+    <!-- The page shown on the phone -->
+    <string name="phone_title">ControlD Companion for TV</string>
+    <string name="phone_intro">Send your Control D resolver to the TV. Find it on controld.com under Devices.</string>
+    <string name="phone_resolver_hint">The Resolver ID, or the whole DNS-over-HTTPS link.</string>
+    <string name="phone_client_hint">Optional. How this TV appears in your Control D dashboard.</string>
+    <string name="phone_send">Send to TV</string>
+    <string name="phone_done_title">Sent to your TV</string>
+    <string name="phone_done_body">Check the details on the TV and select Configure. You can close this page.</string>
+    <string name="phone_expired_title">This link has expired</string>
+    <string name="phone_expired_body">Open “Use your phone instead” on the TV again and scan the new code.</string>
+
     <!-- Preferences -->
     <string name="prefs_title">Preferences</string>
     <string name="prefs_activity">Recent DNS activity</string>
