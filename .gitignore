@@ -1,0 +1,31 @@
+# Gradle / build output
+.gradle/
+build/
+/captures
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# Local configuration
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.kotlin/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Never commit third-party APKs or reverse-engineering output
+/reference/
+*.decompiled/

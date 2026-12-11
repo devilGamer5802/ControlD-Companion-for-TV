@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">ControlD Companion</string>
+    <string name="tagline">Encrypted Control D DNS for your TV</string>
+    <string name="unofficial_notice">Unofficial open-source project. Not affiliated with Control D.</string>
+</resources>

@@ -1,0 +1,13 @@
+# Normalise line endings so Windows, macOS and Linux contributors see clean diffs.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+gradlew text eol=lf
+
+# Binaries
+*.png binary
+*.jpg binary
+*.webp binary
+*.jar binary
+*.aar binary
+*.so binary
