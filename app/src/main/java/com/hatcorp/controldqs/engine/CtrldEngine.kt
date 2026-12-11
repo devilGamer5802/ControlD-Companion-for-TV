@@ -38,6 +38,11 @@ class CtrldEngine(
     fun start(config: Config) {
         check(controller == null) { "ctrld is already running" }
         homeDir.mkdirs()
+        // ctrld's mobile entry point (RunMobile) doesn't load its built-in defaults. With no config
+        // file it writes an empty default one and panics with "missing listener config". An existing,
+        // empty config.toml makes it take everything (listener + upstreams) from the Control D API for
+        // the given Resolver ID, and a fresh empty file on every start drops stale settings.
+        File(homeDir, CONFIG_FILE).writeText("")
         val callback = object : AppCallback {
             override fun hostname(): String = identity.hostname()
             override fun lanIp(): String = identity.lanIp()
@@ -94,6 +99,7 @@ class CtrldEngine(
         private const val TAG = "CtrldEngine"
         private const val STOP_TIMEOUT_MS = 5_000L
         const val LOG_FILE = "ctrld.log"
+        private const val CONFIG_FILE = "config.toml"
 
         /** Where ctrld listens on Android (patched from 0.0.0.0 to loopback, see ctrld-mobile/patches). */
         const val LISTEN_HOST = "127.0.0.1"

@@ -20,7 +20,8 @@ whatever network the TV is on.
 3. DNS queries go to an embedded copy of Control D's open-source DNS proxy,
    [`ctrld`](https://github.com/Control-D-Inc/ctrld) (MIT). It forwards them to Control D over DoH or DoH3.
 
-How the engine is built, pinned and verified: [`ctrld-mobile/README.md`](ctrld-mobile/README.md).
+How it fits together: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). How the engine is built, pinned and verified:
+[`ctrld-mobile/README.md`](ctrld-mobile/README.md).
 
 ## Requirements
 
@@ -46,7 +47,7 @@ that is merged into `master` through a pull request, so the history reads like a
 | 01 | Project setup | ✅ |
 | 02 | TV UI: theme and setup screen | ✅ |
 | 03 | `ctrld` engine (gomobile build) | ✅ |
-| 04 | VPN service (DNS-only tunnel) | ⏳ |
+| 04 | VPN service (DNS-only tunnel) | ✅ |
 | 05 | Connect flow and saved settings | ⏳ |
 | 06 | Preferences: protocol, logs | ⏳ |
 | 07 | Auto-start on boot and reconnect | ⏳ |

@@ -1,5 +1,9 @@
 package com.hatcorp.controldqs.setup
 
+import android.app.Activity
+import android.net.VpnService
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,11 +24,14 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,7 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
@@ -47,8 +56,15 @@ import com.hatcorp.controldqs.about.AboutDialog
 import com.hatcorp.controldqs.ui.components.AppBackground
 import com.hatcorp.controldqs.ui.components.PrimaryButton
 import com.hatcorp.controldqs.ui.components.RoundIconButton
+import com.hatcorp.controldqs.ui.components.SecondaryButton
 import com.hatcorp.controldqs.ui.components.TvTextField
+import com.hatcorp.controldqs.engine.UpstreamProtocol
 import com.hatcorp.controldqs.ui.theme.ControlDQSTheme
+import com.hatcorp.controldqs.ui.theme.ErrorRed
+import com.hatcorp.controldqs.vpn.FailureReason
+import com.hatcorp.controldqs.vpn.VpnStatus
+import com.hatcorp.controldqs.vpn.VpnStatusStore
+import kotlinx.coroutines.delay
 import com.hatcorp.controldqs.ui.theme.Mist
 import com.hatcorp.controldqs.ui.theme.Navy900
 import com.hatcorp.controldqs.ui.theme.Outline
@@ -58,11 +74,27 @@ import com.hatcorp.controldqs.ui.theme.Violet300
 @Composable
 fun SetupRoute(viewModel: SetupViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val vpnStatus by viewModel.vpnStatus.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    // Android's "Allow ControlD Companion to set up a VPN connection?" dialog.
+    val vpnConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        viewModel.onVpnPermissionResult(result.resultCode == Activity.RESULT_OK)
+    }
+    LaunchedEffect(state.needsVpnPermission) {
+        if (state.needsVpnPermission) {
+            val intent = VpnService.prepare(context)
+            if (intent == null) viewModel.onVpnPermissionResult(true) else vpnConsent.launch(intent)
+        }
+    }
+
     SetupScreen(
         state = state,
+        vpnStatus = vpnStatus,
         resolverField = viewModel.resolverField,
         clientField = viewModel.clientField,
         onConfigure = viewModel::onConfigure,
+        onDisconnect = viewModel::onDisconnect,
     )
 }
 
@@ -73,9 +105,11 @@ fun SetupRoute(viewModel: SetupViewModel = viewModel()) {
 @Composable
 fun SetupScreen(
     state: SetupUiState,
+    vpnStatus: VpnStatus,
     resolverField: TextFieldState,
     clientField: TextFieldState,
     onConfigure: () -> Unit,
+    onDisconnect: () -> Unit,
 ) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     val resolverFocus = remember { FocusRequester() }
@@ -104,7 +138,7 @@ fun SetupScreen(
                         .fillMaxWidth()
                         .background(Navy900.copy(alpha = 0.72f), RoundedCornerShape(28.dp))
                         .padding(32.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     TvTextField(
                         state = resolverField,
@@ -131,13 +165,25 @@ fun SetupScreen(
                         focusRequester = clientFocus,
                         onImeAction = { configureFocus.requestFocus() },
                     )
-                    Spacer(Modifier.height(4.dp))
-                    PrimaryButton(
-                        text = stringResource(R.string.action_configure),
-                        onClick = onConfigure,
-                        modifier = Modifier.focusRequester(configureFocus),
-                    )
-                    state.readyConfig?.let { ReadyBanner(it) }
+                    val active = vpnStatus is VpnStatus.Connected || vpnStatus is VpnStatus.Connecting
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        PrimaryButton(
+                            text = stringResource(R.string.action_configure),
+                            onClick = onConfigure,
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(configureFocus),
+                        )
+                        if (active) {
+                            SecondaryButton(
+                                text = stringResource(R.string.action_disconnect),
+                                onClick = onDisconnect,
+                                modifier = Modifier.weight(1f),
+                                height = 60.dp,
+                            )
+                        }
+                    }
+                    StatusBanner(vpnStatus = vpnStatus, permissionDenied = state.permissionDenied)
                 }
             }
         }
@@ -201,21 +247,47 @@ private fun IntroColumn(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ReadyBanner(config: ReadyConfig) {
+private fun StatusBanner(vpnStatus: VpnStatus, permissionDenied: Boolean) {
+    val (icon, tint, text) = when {
+        permissionDenied -> Triple(Icons.Filled.Warning, ErrorRed, stringResource(R.string.error_permission_denied))
+        vpnStatus is VpnStatus.Connecting -> Triple(Icons.Filled.Refresh, Violet300, stringResource(R.string.status_connecting))
+        vpnStatus is VpnStatus.Connected -> {
+            val queries by produceState(VpnStatusStore.queryCount.get(), vpnStatus) {
+                while (true) {
+                    value = VpnStatusStore.queryCount.get()
+                    delay(1_000)
+                }
+            }
+            val protocol = stringResource(
+                if (vpnStatus.protocol == UpstreamProtocol.DOH3) R.string.protocol_doh3 else R.string.protocol_doh,
+            )
+            Triple(
+                Icons.Filled.CheckCircle,
+                SuccessGreen,
+                stringResource(R.string.status_connected, protocol, vpnStatus.resolverId) + "\n" +
+                    pluralStringResource(R.plurals.status_queries, queries.toInt(), queries),
+            )
+        }
+        vpnStatus is VpnStatus.Failed -> Triple(
+            Icons.Filled.Warning,
+            ErrorRed,
+            stringResource(
+                when (vpnStatus.reason) {
+                    FailureReason.PermissionRevoked -> R.string.error_permission_revoked
+                    FailureReason.ResolverUnreachable -> R.string.error_resolver_unreachable
+                    FailureReason.EngineStopped -> R.string.error_engine_stopped
+                    FailureReason.TunFailed -> R.string.error_tun_failed
+                },
+            ),
+        )
+        else -> return
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(24.dp))
-        Text(
-            text = if (config.clientName != null) {
-                stringResource(R.string.setup_ready_with_client, config.resolverId, config.clientName)
-            } else {
-                stringResource(R.string.setup_ready, config.resolverId)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = Mist,
-        )
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = Mist)
     }
 }
 
@@ -224,10 +296,12 @@ private fun ReadyBanner(config: ReadyConfig) {
 private fun SetupScreenPreview() {
     ControlDQSTheme {
         SetupScreen(
-            state = SetupUiState(readyConfig = ReadyConfig("x-hagezi-ultimate", "TREX-ULTIMATE")),
+            state = SetupUiState(),
+            vpnStatus = VpnStatus.Connected("x-hagezi-ultimate", "TREX-ULTIMATE", UpstreamProtocol.DOH3, 0L),
             resolverField = TextFieldState("x-hagezi-ultimate"),
             clientField = TextFieldState("TREX-ULTIMATE"),
             onConfigure = {},
+            onDisconnect = {},
         )
     }
 }

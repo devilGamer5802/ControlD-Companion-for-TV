@@ -1,0 +1,46 @@
+package com.hatcorp.controldqs.vpn
+
+import com.hatcorp.controldqs.engine.UpstreamProtocol
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicLong
+
+sealed interface VpnStatus {
+    data object Disconnected : VpnStatus
+    data class Connecting(val resolverId: String) : VpnStatus
+    data class Connected(
+        val resolverId: String,
+        val clientName: String?,
+        val protocol: UpstreamProtocol,
+        val sinceMillis: Long,
+    ) : VpnStatus
+    data class Failed(val reason: FailureReason, val detail: String? = null) : VpnStatus
+}
+
+enum class FailureReason {
+    /** The user didn't allow the VPN, or another VPN app took over. */
+    PermissionRevoked,
+
+    /** ctrld didn't start answering queries in time (bad Resolver ID, offline, blocked network...). */
+    ResolverUnreachable,
+
+    /** ctrld stopped by itself. */
+    EngineStopped,
+
+    /** Android refused to create the VPN interface. */
+    TunFailed,
+}
+
+/** In-process status of the VPN, shared by the service and the UI. */
+object VpnStatusStore {
+    private val _status = MutableStateFlow<VpnStatus>(VpnStatus.Disconnected)
+    val status: StateFlow<VpnStatus> = _status.asStateFlow()
+
+    /** DNS queries forwarded since the VPN last connected. */
+    val queryCount = AtomicLong(0)
+
+    internal fun set(value: VpnStatus) {
+        _status.value = value
+    }
+}
