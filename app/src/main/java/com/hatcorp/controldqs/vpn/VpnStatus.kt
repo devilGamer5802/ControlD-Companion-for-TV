@@ -14,6 +14,8 @@ sealed interface VpnStatus {
         val clientName: String?,
         val protocol: UpstreamProtocol,
         val sinceMillis: Long,
+        /** The TV's network changed and ctrld is reconnecting. DNS waits (it doesn't leak) meanwhile. */
+        val reconnecting: Boolean = false,
     ) : VpnStatus
     data class Failed(val reason: FailureReason, val detail: String? = null) : VpnStatus
 }
@@ -62,5 +64,12 @@ object VpnStatusStore {
 
     internal fun set(value: VpnStatus) {
         _status.value = value
+    }
+
+    internal fun setReconnecting(value: Boolean) {
+        val current = _status.value
+        if (current is VpnStatus.Connected && current.reconnecting != value) {
+            _status.value = current.copy(reconnecting = value)
+        }
     }
 }

@@ -110,7 +110,9 @@ fun StatusScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = if (connected != null) {
+                    text = if (connected?.reconnecting == true) {
+                        stringResource(R.string.status_subtitle_reconnecting)
+                    } else if (connected != null) {
                         stringResource(R.string.status_subtitle_protected, protocolLabel(connected.protocol))
                     } else {
                         stringResource(R.string.status_subtitle_connecting)
