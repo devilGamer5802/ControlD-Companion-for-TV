@@ -44,7 +44,7 @@ that is merged into `master` through a pull request, so the history reads like a
 | # | Chapter | Status |
 |---|---------|--------|
 | 01 | Project setup | ✅ |
-| 02 | TV UI: theme and setup screen | ⏳ |
+| 02 | TV UI: theme and setup screen | ✅ |
 | 03 | `ctrld` engine (gomobile build) | ⏳ |
 | 04 | VPN service (DNS-only tunnel) | ⏳ |
 | 05 | Connect flow and saved settings | ⏳ |
