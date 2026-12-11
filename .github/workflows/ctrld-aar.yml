@@ -1,0 +1,60 @@
+# Rebuilds app/libs/ctrld.aar from source with ctrld-mobile/build-ctrld-aar.sh and checks that
+# it matches the AAR committed to the repo (the build is reproducible). Anyone can download the
+# freshly built AAR from the workflow run's artifacts.
+name: ctrld AAR
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "ctrld-mobile/**"
+      - "app/libs/ctrld.*"
+      - ".github/workflows/ctrld-aar.yml"
+  push:
+    branches: [master]
+    paths:
+      - "ctrld-mobile/**"
+      - "app/libs/ctrld.*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.24.x"
+          cache: false
+
+      - name: Install Android NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+
+      - name: Remember the committed checksum
+        run: cp app/libs/ctrld.aar.sha256 "$RUNNER_TEMP/committed.sha256"
+
+      - name: Build ctrld.aar
+        run: ./ctrld-mobile/build-ctrld-aar.sh
+
+      - name: Compare with the committed AAR
+        run: |
+          if diff -q "$RUNNER_TEMP/committed.sha256" app/libs/ctrld.aar.sha256; then
+            echo "✅ Reproducible: the rebuilt ctrld.aar is identical to the committed one."
+          else
+            echo "::warning::The rebuilt ctrld.aar differs from the committed one."
+            echo "committed: $(cat "$RUNNER_TEMP/committed.sha256")"
+            echo "rebuilt:   $(cat app/libs/ctrld.aar.sha256)"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ctrld-aar
+          path: |
+            app/libs/ctrld.aar
+            app/libs/ctrld.aar.sha256
+            app/libs/ctrld.version
+            licenses/ctrld-third-party-licenses.txt

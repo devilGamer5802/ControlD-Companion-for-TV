@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- ctrld talks to Control D over the internet (DoH / DoH3). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Needed to find the TV's LAN address and to react to network changes. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- TVs have no touchscreen; don't let the Play Store filter us out. -->
     <uses-feature
         android:name="android.hardware.touchscreen"

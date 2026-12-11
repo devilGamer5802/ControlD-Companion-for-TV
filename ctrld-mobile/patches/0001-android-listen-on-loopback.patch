@@ -1,0 +1,13 @@
+diff --git a/cmd/cli/cli.go b/cmd/cli/cli.go
+index 1984f70..e45bcc4 100644
+--- a/cmd/cli/cli.go
++++ b/cmd/cli/cli.go
+@@ -1197,7 +1197,7 @@ func mobileListenerPort() int {
+ // mobileListenerIp returns hardcoded listener ip for mobile platforms
+ func mobileListenerIp() string {
+ 	if isAndroid() {
+-		return "0.0.0.0"
++		return "127.0.0.1"
+ 	}
+ 	return "127.0.0.1"
+ }
