@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +75,7 @@ fun StatusScreen(
     clientName: String?,
     onDisconnect: () -> Unit,
     onChangeSettings: () -> Unit,
+    onOpenPreferences: () -> Unit,
 ) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     val disconnectFocus = remember { FocusRequester() }
@@ -164,14 +166,23 @@ fun StatusScreen(
             }
         }
 
-        RoundIconButton(
-            icon = Icons.Outlined.Info,
-            contentDescription = stringResource(R.string.action_about),
-            onClick = { showAbout = true },
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 40.dp, bottom = 28.dp),
-        )
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            RoundIconButton(
+                icon = Icons.Filled.Settings,
+                contentDescription = stringResource(R.string.prefs_title),
+                onClick = onOpenPreferences,
+            )
+            RoundIconButton(
+                icon = Icons.Outlined.Info,
+                contentDescription = stringResource(R.string.action_about),
+                onClick = { showAbout = true },
+            )
+        }
     }
 
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })
@@ -241,6 +252,7 @@ private fun StatusScreenPreview() {
             clientName = "TREX-ULTIMATE",
             onDisconnect = {},
             onChangeSettings = {},
+            onOpenPreferences = {},
         )
     }
 }

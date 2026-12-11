@@ -37,6 +37,10 @@ How it fits together: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). How the en
 ./gradlew assembleDebug
 ```
 
+To see blocking in action on the emulator (it has no web browser), run the **dns-test-browser** configuration.
+It's a tiny WebView browser in [`tools/dns-test-browser`](tools/dns-test-browser) that opens an ad-block test page;
+afterwards ⚙ → Recent DNS activity shows the ad and tracker domains as Blocked.
+
 ## How this repo is built: chapters
 
 The app is built in small, reviewable **chapters**. Each one is a branch (`01-setup`, `02-tv-ui`, …)
@@ -49,7 +53,7 @@ that is merged into `master` through a pull request, so the history reads like a
 | 03 | `ctrld` engine (gomobile build) | ✅ |
 | 04 | VPN service (DNS-only tunnel) | ✅ |
 | 05 | Connect flow and saved settings | ✅ |
-| 06 | Preferences: protocol, logs | ⏳ |
+| 06 | Preferences: protocol, activity, logs | ✅ |
 | 07 | Auto-start on boot and reconnect | ⏳ |
 | 08 | Pair from your phone with a QR code | ⏳ |
 | 09 | CI releases and AI-agent docs | ⏳ |

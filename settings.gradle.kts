@@ -22,3 +22,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "ControlD-Companion-for-TV"
 include(":app")
+
+// Developer-only helper: a minimal WebView browser for testing DNS filtering on the TV emulator.
+include(":dns-test-browser")
+project(":dns-test-browser").projectDir = file("tools/dns-test-browser")

@@ -26,6 +26,8 @@
     <string name="action_disconnect">Disconnect</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_change_settings">Change settings</string>
+    <string name="action_back">Back</string>
+    <string name="action_refresh">Refresh</string>
 
     <!-- VPN status -->
     <string name="protocol_doh">DNS-over-HTTPS</string>
@@ -58,6 +60,31 @@
         <item quantity="one">%1$d</item>
         <item quantity="other">%1$d</item>
     </plurals>
+
+    <!-- Preferences -->
+    <string name="prefs_title">Preferences</string>
+    <string name="prefs_activity">Recent DNS activity</string>
+    <string name="prefs_engine_log">Engine log</string>
+    <string name="prefs_version">Version</string>
+    <string name="prefs_protocol_hint">Used the next time you connect.</string>
+    <string name="prefs_protocol_hint_connected">Changing it reconnects the VPN right away.</string>
+    <string name="protocol_doh3_vpn">DNS-over-HTTPS/3 (VPN)</string>
+    <string name="protocol_doh_vpn">DNS-over-HTTPS (VPN)</string>
+    <string name="protocol_doh3_desc">HTTP/3 over QUIC (UDP 443). Fastest; the default.</string>
+    <string name="protocol_doh_desc">HTTP/2 over TCP 443. Use it if your network blocks UDP 443.</string>
+
+    <!-- Recent DNS activity -->
+    <string name="activity_summary">Lookups: %1$d · Blocked: %2$d (%3$d%%)</string>
+    <string name="activity_empty">No DNS lookups yet. Connect the VPN and use the TV for a moment.</string>
+    <string name="activity_privacy">Kept in memory only and cleared each time the VPN connects.</string>
+    <string name="outcome_blocked">Blocked</string>
+    <string name="outcome_allowed">Allowed</string>
+    <string name="outcome_not_found">No such domain</string>
+    <string name="outcome_failed">No answer</string>
+
+    <!-- Engine log -->
+    <string name="engine_log_subtitle">The last lines from ctrld, Control D\'s DNS engine</string>
+    <string name="engine_log_empty">The engine hasn\'t written a log yet. Connect once, then refresh.</string>
 
     <!-- Deactivation PIN -->
     <string name="pin_title">Deactivation PIN</string>

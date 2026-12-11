@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -17,10 +18,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hatcorp.controldqs.prefs.ActivityScreen
+import com.hatcorp.controldqs.prefs.EngineLogScreen
+import com.hatcorp.controldqs.prefs.PreferencesScreen
+import com.hatcorp.controldqs.prefs.PrefsRow
 import com.hatcorp.controldqs.setup.SetupScreen
 import com.hatcorp.controldqs.status.PinDialog
 import com.hatcorp.controldqs.status.StatusScreen
+import com.hatcorp.controldqs.vpn.QueryLog
 import com.hatcorp.controldqs.vpn.VpnStatus
+
+private enum class Screen { Main, Preferences, Activity, EngineLog }
 
 /**
  * Top of the UI. Shows the status screen while the VPN is up (or coming up) and the setup form
@@ -58,13 +66,66 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
         }
     }
 
+    var screen by rememberSaveable { mutableStateOf(Screen.Main) }
+    var prefsFocus by rememberSaveable { mutableStateOf(PrefsRow.Protocol) }
+    BackHandler(enabled = screen != Screen.Main) {
+        if (screen == Screen.Preferences) prefsFocus = PrefsRow.Protocol
+        screen = if (screen == Screen.Preferences) Screen.Main else Screen.Preferences
+    }
+
     val vpnActive = vpnStatus is VpnStatus.Connected || vpnStatus is VpnStatus.Connecting
+    when (screen) {
+        Screen.Preferences -> {
+            PreferencesScreen(
+                protocol = saved.protocol,
+                vpnConnected = vpnActive,
+                onProtocolChange = viewModel::onProtocolChange,
+                onOpenActivity = {
+                    prefsFocus = PrefsRow.Activity
+                    screen = Screen.Activity
+                },
+                onOpenEngineLog = {
+                    prefsFocus = PrefsRow.EngineLog
+                    viewModel.loadEngineLog()
+                    screen = Screen.EngineLog
+                },
+                onBack = {
+                    prefsFocus = PrefsRow.Protocol
+                    screen = Screen.Main
+                },
+                initialFocus = prefsFocus,
+            )
+            return
+        }
+        Screen.Activity -> {
+            val records by QueryLog.records.collectAsStateWithLifecycle()
+            ActivityScreen(
+                records = records,
+                total = QueryLog.total.get(),
+                blocked = QueryLog.blocked.get(),
+                onBack = { screen = Screen.Preferences },
+            )
+            return
+        }
+        Screen.EngineLog -> {
+            val lines by viewModel.engineLog.collectAsStateWithLifecycle()
+            EngineLogScreen(
+                lines = lines,
+                onRefresh = viewModel::loadEngineLog,
+                onBack = { screen = Screen.Preferences },
+            )
+            return
+        }
+        Screen.Main -> Unit
+    }
+
     if (vpnActive && !state.editing) {
         StatusScreen(
             status = vpnStatus,
             clientName = saved.clientName,
             onDisconnect = viewModel::onDisconnect,
             onChangeSettings = viewModel::onEditSettings,
+            onOpenPreferences = { screen = Screen.Preferences },
         )
     } else {
         SetupScreen(
@@ -74,6 +135,7 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
             clientField = viewModel.clientField,
             onConfigure = viewModel::onConfigure,
             onCancel = if (vpnActive) viewModel::onCancelEdit else null,
+            onOpenPreferences = { screen = Screen.Preferences },
         )
     }
 
