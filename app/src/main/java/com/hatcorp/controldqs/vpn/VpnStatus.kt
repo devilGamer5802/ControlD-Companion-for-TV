@@ -25,6 +25,9 @@ enum class FailureReason {
     /** ctrld didn't start answering queries in time (bad Resolver ID, offline, blocked network...). */
     ResolverUnreachable,
 
+    /** Control D didn't accept the Resolver ID (it doesn't exist, or the device was deleted). */
+    ResolverRejected,
+
     /** ctrld stopped by itself. */
     EngineStopped,
 
@@ -32,10 +35,27 @@ enum class FailureReason {
     TunFailed,
 }
 
+/**
+ * Shown when the Control D device has a deactivation PIN and Disconnect was pressed.
+ * [wrongPin] is true after a PIN was tried and rejected.
+ */
+data class PinPrompt(val wrongPin: Boolean)
+
 /** In-process status of the VPN, shared by the service and the UI. */
 object VpnStatusStore {
     private val _status = MutableStateFlow<VpnStatus>(VpnStatus.Disconnected)
     val status: StateFlow<VpnStatus> = _status.asStateFlow()
+
+    private val _pinPrompt = MutableStateFlow<PinPrompt?>(null)
+    val pinPrompt: StateFlow<PinPrompt?> = _pinPrompt.asStateFlow()
+
+    fun dismissPinPrompt() {
+        _pinPrompt.value = null
+    }
+
+    internal fun requestPin(wrongPin: Boolean) {
+        _pinPrompt.value = PinPrompt(wrongPin)
+    }
 
     /** DNS queries forwarded since the VPN last connected. */
     val queryCount = AtomicLong(0)

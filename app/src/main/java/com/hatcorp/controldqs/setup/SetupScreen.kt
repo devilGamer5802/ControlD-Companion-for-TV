@@ -1,9 +1,5 @@
 package com.hatcorp.controldqs.setup
 
-import android.app.Activity
-import android.net.VpnService
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,15 +35,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -59,6 +52,8 @@ import com.hatcorp.controldqs.ui.components.RoundIconButton
 import com.hatcorp.controldqs.ui.components.SecondaryButton
 import com.hatcorp.controldqs.ui.components.TvTextField
 import com.hatcorp.controldqs.engine.UpstreamProtocol
+import com.hatcorp.controldqs.ui.ResolverError
+import com.hatcorp.controldqs.ui.UiState
 import com.hatcorp.controldqs.ui.theme.ControlDQSTheme
 import com.hatcorp.controldqs.ui.theme.ErrorRed
 import com.hatcorp.controldqs.vpn.FailureReason
@@ -71,45 +66,18 @@ import com.hatcorp.controldqs.ui.theme.Outline
 import com.hatcorp.controldqs.ui.theme.SuccessGreen
 import com.hatcorp.controldqs.ui.theme.Violet300
 
-@Composable
-fun SetupRoute(viewModel: SetupViewModel = viewModel()) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val vpnStatus by viewModel.vpnStatus.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-
-    // Android's "Allow ControlD Companion to set up a VPN connection?" dialog.
-    val vpnConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        viewModel.onVpnPermissionResult(result.resultCode == Activity.RESULT_OK)
-    }
-    LaunchedEffect(state.needsVpnPermission) {
-        if (state.needsVpnPermission) {
-            val intent = VpnService.prepare(context)
-            if (intent == null) viewModel.onVpnPermissionResult(true) else vpnConsent.launch(intent)
-        }
-    }
-
-    SetupScreen(
-        state = state,
-        vpnStatus = vpnStatus,
-        resolverField = viewModel.resolverField,
-        clientField = viewModel.clientField,
-        onConfigure = viewModel::onConfigure,
-        onDisconnect = viewModel::onDisconnect,
-    )
-}
-
 /**
  * First screen of the app. Two columns sized for a 16:9 TV:
  * help text on the left, the form on the right (the same fields as the official phone app).
  */
 @Composable
 fun SetupScreen(
-    state: SetupUiState,
+    state: UiState,
     vpnStatus: VpnStatus,
     resolverField: TextFieldState,
     clientField: TextFieldState,
     onConfigure: () -> Unit,
-    onDisconnect: () -> Unit,
+    onCancel: (() -> Unit)?,
 ) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     val resolverFocus = remember { FocusRequester() }
@@ -165,7 +133,6 @@ fun SetupScreen(
                         focusRequester = clientFocus,
                         onImeAction = { configureFocus.requestFocus() },
                     )
-                    val active = vpnStatus is VpnStatus.Connected || vpnStatus is VpnStatus.Connecting
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         PrimaryButton(
                             text = stringResource(R.string.action_configure),
@@ -174,10 +141,11 @@ fun SetupScreen(
                                 .weight(1f)
                                 .focusRequester(configureFocus),
                         )
-                        if (active) {
+                        // "Cancel" appears when the user opened the form from the status screen.
+                        if (onCancel != null) {
                             SecondaryButton(
-                                text = stringResource(R.string.action_disconnect),
-                                onClick = onDisconnect,
+                                text = stringResource(R.string.action_cancel),
+                                onClick = onCancel,
                                 modifier = Modifier.weight(1f),
                                 height = 60.dp,
                             )
@@ -271,14 +239,7 @@ private fun StatusBanner(vpnStatus: VpnStatus, permissionDenied: Boolean) {
         vpnStatus is VpnStatus.Failed -> Triple(
             Icons.Filled.Warning,
             ErrorRed,
-            stringResource(
-                when (vpnStatus.reason) {
-                    FailureReason.PermissionRevoked -> R.string.error_permission_revoked
-                    FailureReason.ResolverUnreachable -> R.string.error_resolver_unreachable
-                    FailureReason.EngineStopped -> R.string.error_engine_stopped
-                    FailureReason.TunFailed -> R.string.error_tun_failed
-                },
-            ),
+            failureText(vpnStatus),
         )
         else -> return
     }
@@ -291,17 +252,33 @@ private fun StatusBanner(vpnStatus: VpnStatus, permissionDenied: Boolean) {
     }
 }
 
+/** User-facing text for a failed connection, with Control D's own message when it gave one. */
+@Composable
+fun failureText(failed: VpnStatus.Failed): String {
+    val base = stringResource(
+        when (failed.reason) {
+            FailureReason.PermissionRevoked -> R.string.error_permission_revoked
+            FailureReason.ResolverUnreachable -> R.string.error_resolver_unreachable
+            FailureReason.ResolverRejected -> R.string.error_resolver_rejected
+            FailureReason.EngineStopped -> R.string.error_engine_stopped
+            FailureReason.TunFailed -> R.string.error_tun_failed
+        },
+    )
+    val detail = failed.detail?.takeIf { failed.reason == FailureReason.ResolverRejected && it.isNotBlank() }
+    return if (detail != null) stringResource(R.string.error_with_detail, base, detail) else base
+}
+
 @Preview(device = "id:tv_1080p")
 @Composable
 private fun SetupScreenPreview() {
     ControlDQSTheme {
         SetupScreen(
-            state = SetupUiState(),
+            state = UiState(),
             vpnStatus = VpnStatus.Connected("x-hagezi-ultimate", "TREX-ULTIMATE", UpstreamProtocol.DOH3, 0L),
             resolverField = TextFieldState("x-hagezi-ultimate"),
             clientField = TextFieldState("TREX-ULTIMATE"),
             onConfigure = {},
-            onDisconnect = {},
+            onCancel = {},
         )
     }
 }

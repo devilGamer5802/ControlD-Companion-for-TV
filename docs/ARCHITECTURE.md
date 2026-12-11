@@ -31,7 +31,14 @@ nothing else. Video streams, downloads and app traffic never pass through it.
 | `net/Ipv4Udp`, `net/DnsMessages` | Pure-Kotlin packet parsing and building, with RFC 1071 checksums. Unit-tested on the JVM. |
 | `engine/CtrldEngine` | Wraps ctrld's gomobile API. Writes an empty `config.toml` first so ctrld takes its whole configuration from the Control D API for the Resolver ID. |
 | `engine/DeviceIdentity` | Hostname and LAN IP that ctrld reports to the Control D dashboard. Tracks only non-VPN networks. |
-| `vpn/VpnStatusStore` | In-process `StateFlow` the UI observes (Disconnected / Connecting / Connected / Failed) plus a query counter. |
+| `vpn/VpnStatusStore` | In-process `StateFlow` the UI observes (Disconnected / Connecting / Connected / Failed), a query counter and the deactivation-PIN prompt. |
+| `settings/SettingsRepository` | DataStore with the Resolver ID, client name, protocol and whether the user wants the VPN on. Kept on the device only (backups are off). |
+| `ui/AppRoot`, `ui/MainViewModel` | Shows the status screen while connected and the setup form otherwise. Handles the VPN-consent and notification prompts. |
+
+## Disconnecting and the deactivation PIN
+
+Control D devices can have a deactivation PIN. Disconnect asks ctrld to stop. If a PIN is set, ctrld refuses,
+the service stays up, and the UI shows the PIN dialog. The PIN goes straight to ctrld, and the app never stores it.
 
 ## Why these choices
 
@@ -42,10 +49,11 @@ nothing else. Video streams, downloads and app traffic never pass through it.
   resolver lookup, bootstrap IPs, client reporting and failover, and it matches the official apps.
 - **ctrld listens on loopback only.** See [`ctrld-mobile/patches`](../ctrld-mobile/patches).
 
-## Known limits (as of chapter 04)
+## Known limits (as of chapter 05)
 
 - DNS over TCP isn't forwarded. Android's resolver uses UDP and retries over TCP only for truncated
   answers, which ctrld rarely produces.
 - If the system "Private DNS" setting is on, Android may first try DNS-over-TLS (port 853) to the
   virtual DNS IP. That fails fast and it falls back to port 53.
-- Settings aren't saved yet, and there's no reconnect on boot or network change. Chapters 05 and 07 add them.
+- No reconnect on boot or after a network change yet (chapter 07). When Android restarts the service by
+  itself (always-on VPN, process restart), it reconnects with the saved settings.
