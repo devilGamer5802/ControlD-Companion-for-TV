@@ -7,6 +7,7 @@ lifecycle = "2.11.1"
 composeBom = "2026.12.00"
 tvMaterial = "1.1.0"
 materialIconsCore = "1.7.8"
+coroutines = "1.11.0"
 junit = "4.13.2"
 
 [libraries]
@@ -21,6 +22,7 @@ androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-toolin
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 androidx-tv-material = { group = "androidx.tv", name = "tv-material", version.ref = "tvMaterial" }
 androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core", version.ref = "materialIconsCore" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

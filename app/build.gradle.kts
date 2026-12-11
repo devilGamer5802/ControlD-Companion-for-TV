@@ -22,8 +22,8 @@ android {
         applicationId = "com.hatcorp.controldqs"
         minSdk = 28
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
 
         buildConfigField("String", "CTRLD_VERSION", "\"${ctrldVersion.get()}\"")
     }
@@ -54,6 +54,7 @@ dependencies {
     implementation(files(ctrldAar))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
