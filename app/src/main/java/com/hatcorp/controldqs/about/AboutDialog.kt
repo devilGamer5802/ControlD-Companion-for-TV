@@ -22,6 +22,7 @@ import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.hatcorp.controldqs.BuildConfig
 import com.hatcorp.controldqs.R
+import com.hatcorp.controldqs.engine.CtrldEngine
 import com.hatcorp.controldqs.ui.components.PrimaryButton
 import com.hatcorp.controldqs.ui.theme.Mist
 import com.hatcorp.controldqs.ui.theme.Navy900
@@ -30,6 +31,7 @@ import com.hatcorp.controldqs.ui.theme.Violet300
 @Composable
 fun AboutDialog(onDismiss: () -> Unit) {
     val closeFocus = remember { FocusRequester() }
+    val engineLoaded = remember { CtrldEngine.isAvailable() }
     LaunchedEffect(Unit) { closeFocus.requestFocus() }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -51,6 +53,15 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 Text(stringResource(R.string.about_body), style = MaterialTheme.typography.bodyMedium, color = Mist)
                 Text(stringResource(R.string.about_source), style = MaterialTheme.typography.bodyMedium, color = Mist)
+                Text(
+                    stringResource(
+                        R.string.about_engine,
+                        BuildConfig.CTRLD_VERSION,
+                        stringResource(if (engineLoaded) R.string.about_engine_ready else R.string.about_engine_missing),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Mist,
+                )
                 Text(stringResource(R.string.about_licenses), style = MaterialTheme.typography.bodySmall, color = Mist)
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
