@@ -5,6 +5,20 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Release signing. The release workflow passes the keystore in these environment variables (see
+// docs/RELEASING.md). Without them a local release build is signed with the debug key, so it can still
+// be installed for testing; the release workflow refuses to publish such a build.
+val releaseKeystore = providers.environmentVariable("CONTROLDQS_KEYSTORE_FILE")
+val releaseKeystorePassword = providers.environmentVariable("CONTROLDQS_KEYSTORE_PASSWORD")
+val releaseKeyAlias = providers.environmentVariable("CONTROLDQS_KEY_ALIAS")
+val releaseKeyPassword = providers.environmentVariable("CONTROLDQS_KEY_PASSWORD")
+val hasReleaseKey = releaseKeystore.isPresent && releaseKeystorePassword.isPresent &&
+    releaseKeyAlias.isPresent && releaseKeyPassword.isPresent
+
+// Release builds also get one APK per CPU type: ctrld's native library is ~22 MB per type, so a
+// single APK with all four would be ~90 MB. Debug builds stay a single APK.
+val buildingRelease = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+
 // ctrld (Control D's open-source DNS proxy) is built by ctrld-mobile/build-ctrld-aar.sh into libs/.
 val ctrldAar = layout.projectDirectory.file("libs/ctrld.aar")
 val ctrldVersion = providers.fileContents(layout.projectDirectory.file("libs/ctrld.version"))
@@ -22,14 +36,35 @@ android {
         applicationId = "com.hatcorp.controldqs"
         minSdk = 28
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.8.0"
+        versionCode = 9
+        versionName = "0.9.0"
 
         buildConfigField("String", "CTRLD_VERSION", "\"${ctrldVersion.get()}\"")
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(releaseKeystore.get())
+                storePassword = releaseKeystorePassword.get()
+                keyAlias = releaseKeyAlias.get()
+                keyPassword = releaseKeyPassword.get()
+            }
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = buildingRelease
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
