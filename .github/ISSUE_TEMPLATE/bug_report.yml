@@ -1,0 +1,47 @@
+name: Bug report
+description: Something doesn't work on your TV
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Security problems: please use **Security → Report a vulnerability** instead.
+  - type: input
+    id: device
+    attributes:
+      label: TV or streaming device
+      placeholder: e.g. Chromecast with Google TV (4K), Sony Bravia XR, Fire TV Stick 4K
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+      placeholder: e.g. Android TV 12
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: ⚙ → Version on the TV
+      placeholder: e.g. 0.9.0 · ctrld v1.4.7
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol
+      options: [DNS-over-HTTPS/3, DNS-over-HTTPS, Not sure]
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Engine log (optional)
+      description: ⚙ → Engine log. Remove your Resolver ID if you don't want to share it.
+      render: text

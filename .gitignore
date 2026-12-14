@@ -5,6 +5,7 @@ build/
 .externalNativeBuild/
 .cxx/
 *.apk
+/dist/
 *.aab
 *.ap_
 *.dex
