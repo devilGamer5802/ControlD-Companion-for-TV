@@ -55,10 +55,11 @@ that is merged into `master` through a pull request, so the history reads like a
 | 05 | Connect flow and saved settings | ✅ |
 | 06 | Preferences: protocol, activity, logs | ✅ |
 | 07 | Reconnect after boot, updates and network changes | ✅ |
-| 08 | Pair from your phone with a QR code | ⏳ |
+| 08 | Pair from your phone with a QR code | ✅ |
 | 09 | CI releases and AI-agent docs | ⏳ |
 
 ## License
 
 [MIT](LICENSE). The embedded `ctrld` library is MIT-licensed by Control D Inc.; the licences of everything
-bundled with it are in [`licenses/`](licenses/).
+bundled with it are in [`licenses/`](licenses/). QR codes are drawn with [ZXing](https://github.com/zxing/zxing)
+([Apache-2.0](licenses/zxing-Apache-2.0.txt)).

@@ -22,8 +22,8 @@ android {
         applicationId = "com.hatcorp.controldqs"
         minSdk = 28
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.8.0"
 
         buildConfigField("String", "CTRLD_VERSION", "\"${ctrldVersion.get()}\"")
     }
@@ -66,6 +66,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.tv.material)
     implementation(libs.androidx.compose.material.icons.core)
+    // QR code for "Use your phone" (Apache-2.0); only the encoder is used.
+    implementation(libs.zxing.core)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
